@@ -16,6 +16,14 @@ every merged PR lands here in the same pass that merges it.
 
 ### Security
 
+## [0.20.2] - 2026-12-02
+
+### Fixed
+
+- Closing vimail in the middle of a sync no longer blocks that account for 10 minutes with "account sync is locked by another process". A lock left by a vimail that is no longer running is taken over at once.
+- A long status message (such as a sync error in a narrow window) is cut with "…" instead of wrapping the status bar onto extra rows, which pushed the top of the screen off and left stale rows such as doubled folders behind.
+- A keycap emoji (3️⃣) in a subject or body no longer garbles the screen in terminals that draw it two columns wide, such as Ghostty. Keycaps are shown as the plain character.
+
 ## [0.20.1] - 2026-11-20
 
 ### Fixed

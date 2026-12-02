@@ -1,8 +1,11 @@
 package util
 
 import (
-	"github.com/gausejakub/vimail/internal/email"
+	"regexp"
+	"strings"
 	"time"
+
+	"github.com/gausejakub/vimail/internal/email"
 )
 
 type MotionTickMsg struct{ Now time.Time }
@@ -230,3 +233,18 @@ type SearchResultsMsg struct {
 // ToggleThreadsMsg switches the message list between flat and grouped by
 // conversation.
 type ToggleThreadsMsg struct{}
+
+// reKeycap matches a keycap emoji (digit, # or * followed by an emoji
+// selector and/or the enclosing keycap mark), capturing its base character.
+var reKeycap = regexp.MustCompile("([0-9#*])(?:[\uFE0E\uFE0F]\u20E3?|\u20E3)")
+
+// PlainKeycaps replaces keycap emoji such as 3️⃣ with their base character.
+// The layout measures a keycap as one column while terminals that cluster
+// graphemes draw it in two, so a single one in a subject makes its screen
+// line overflow and wrap, which garbles every row below it.
+func PlainKeycaps(s string) string {
+	if !strings.ContainsAny(s, "\uFE0E\uFE0F\u20E3") {
+		return s
+	}
+	return reKeycap.ReplaceAllString(s, "$1")
+}

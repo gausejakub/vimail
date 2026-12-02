@@ -1965,7 +1965,7 @@ func (m Model) View() string {
 		screen = layout.PlaceOverlayCentered(composeView, screen, m.width, m.height)
 	}
 
-	return screen
+	return util.PlainKeycaps(screen)
 }
 
 func (m Model) processesView() string {

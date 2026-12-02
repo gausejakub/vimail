@@ -2,6 +2,9 @@ package cache
 
 import (
 	"database/sql"
+	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -181,6 +184,54 @@ func TestSyncLockExpiredHolderIsStolen(t *testing.T) {
 		t.Fatal("B failed to steal expired lock")
 	}
 	release()
+}
+
+func TestSyncLockDeadOwnerIsStolen(t *testing.T) {
+	storeA, storeB := twoStores(t)
+	host, _ := os.Hostname()
+
+	if _, ok := storeA.TryAcquireSyncLock("alice@example.com"); !ok {
+		t.Fatal("A failed to acquire free lock")
+	}
+	// A's process is gone (closed mid-sync) long before the lock expires.
+	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("run helper process: %v", err)
+	}
+	dead := fmt.Sprintf("%s-%d-deadbeef#1", host, cmd.Process.Pid)
+	if _, err := storeA.db.Exec(`UPDATE sync_locks SET owner = ?`, dead); err != nil {
+		t.Fatalf("rewrite lock owner: %v", err)
+	}
+
+	release, ok := storeB.TryAcquireSyncLock("alice@example.com")
+	if !ok {
+		t.Fatal("B failed to steal a dead process's lock")
+	}
+	release()
+
+	// A dead pid on another host proves nothing about that host's process.
+	if _, ok := storeA.TryAcquireSyncLock("alice@example.com"); !ok {
+		t.Fatal("A failed to acquire free lock")
+	}
+	remote := fmt.Sprintf("other-%s-%d-deadbeef#1", host, cmd.Process.Pid)
+	if _, err := storeA.db.Exec(`UPDATE sync_locks SET owner = ?`, remote); err != nil {
+		t.Fatalf("rewrite lock owner: %v", err)
+	}
+	if _, ok := storeB.TryAcquireSyncLock("alice@example.com"); ok {
+		t.Error("B stole a lock owned by a process on another host")
+	}
+}
+
+func TestParseLockOwner(t *testing.T) {
+	host, pid, ok := parseLockOwner("my-host-name-4321-0a1b2c3d#7")
+	if !ok || host != "my-host-name" || pid != 4321 {
+		t.Errorf("parseLockOwner = %q, %d, %v", host, pid, ok)
+	}
+	for _, bad := range []string{"", "nodashes", "host-notapid-0a1b2c3d#1"} {
+		if _, _, ok := parseLockOwner(bad); ok {
+			t.Errorf("parseLockOwner(%q) accepted", bad)
+		}
+	}
 }
 
 func TestMigratePendingDeletesConcurrentStartup(t *testing.T) {

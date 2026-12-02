@@ -204,8 +204,10 @@ func (m Model) View() string {
 		Padding(0, 1).
 		Render(m.account + " > " + m.folder)
 
+	// The bar is one row: a message too long for it is cut, never wrapped —
+	// a second row would push the screen past the terminal height.
 	info := ""
-	if m.infoText != "" {
+	if text := truncate(m.infoText, m.infoBudget(lipgloss.Width(badge+location))); text != "" {
 		fg := t.Info()
 		if m.infoIsError {
 			fg = t.Error()
@@ -214,7 +216,7 @@ func (m Model) View() string {
 			Foreground(fg).
 			Background(bg).
 			Padding(0, 1).
-			Render(m.infoText)
+			Render(text)
 	}
 
 	var sync string
@@ -280,7 +282,36 @@ func (m Model) View() string {
 		Background(t.BackgroundDarker()).
 		Width(m.width).
 		MaxWidth(m.width).
+		MaxHeight(1).
 		Render(left + filler + right)
+}
+
+// infoBudget is how many columns the info text may take after the mode badge
+// and location (leftWidth), leaving room for the right side at its shortest.
+func (m Model) infoBudget(leftWidth int) int {
+	right := "↻ " + m.syncStatus
+	if len(m.processes) > 0 {
+		right = fmt.Sprintf("◌ ⟳ %d processes", len(m.processes))
+	} else if m.connected {
+		right = "● " + right
+	}
+	const infoPadding = 2
+	return m.width - leftWidth - lipgloss.Width(right+"  ?:help") - infoPadding
+}
+
+// truncate cuts s to at most width columns, ending it with "…" when cut.
+func truncate(s string, width int) string {
+	if lipgloss.Width(s) <= width {
+		return s
+	}
+	r := []rune(s)
+	for len(r) > 0 {
+		r = r[:len(r)-1]
+		if cut := strings.TrimRight(string(r), " ") + "…"; lipgloss.Width(cut) <= width {
+			return cut
+		}
+	}
+	return ""
 }
 
 func (m Model) SetWidth(w int) Model {

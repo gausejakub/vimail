@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/gausejakub/vimail/internal/tui/util"
 )
 
@@ -60,5 +61,24 @@ func TestMotionDisabledRendersStaticProcessWithoutAnimationTick(t *testing.T) {
 	}
 	if !strings.Contains(updated.View(), "◌") {
 		t.Fatalf("static process view=%q", updated.View())
+	}
+}
+
+func TestLongInfoStaysOnOneRow(t *testing.T) {
+	long := "gause@example.com: account sync is locked by another process: gause@example.com — try again shortly"
+	for _, width := range []int{200, 100, 60, 30, 10} {
+		m, _ := New().SetMotion(false).SetWidth(width).Update(util.InfoMsg{Text: long, IsError: true})
+		m, _ = m.Update(util.ProcessStartMsg{ID: "sync", Label: "Syncing mail"})
+		view := m.View()
+		if strings.Contains(view, "\n") {
+			t.Errorf("width %d: status bar wrapped onto %d rows", width, strings.Count(view, "\n")+1)
+		}
+		if got := lipgloss.Width(view); got > width {
+			t.Errorf("width %d: status bar is %d columns wide", width, got)
+		}
+	}
+	m, _ := New().SetWidth(100).Update(util.InfoMsg{Text: long, IsError: true})
+	if view := m.View(); !strings.Contains(view, "ERR: gause@example.com") || !strings.Contains(view, "…") {
+		t.Errorf("cut message should keep its start and end in …: %q", view)
 	}
 }
